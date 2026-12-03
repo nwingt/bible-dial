@@ -1,10 +1,15 @@
 const URL_PATTERN = /^https:\/\/www\.bible\.com\/bible\/(\d+)\/([A-Z0-9]+)\.(\d+)(?:\.(\d+)(?:-(\d+))?)?$/
 
-const VERSE_OPEN = /<span\b[^>]*\bdata-usfm="([^"]+)"[^>]*\bclass="[^"]*__verse"[^>]*>/g
+const SPAN_OPEN = /<span\b([^>]*)>/g
 const SPAN_TAG = /<\/?span\b[^>]*>/g
 const ANY_TAG = /<\/?(\w+)\b([^>]*)>/g
 
-const SKIP_CLASS_SUFFIXES = ['__label', '__note']
+const VERSE_CLASS_SUFFIXES = ['_verse']
+const SKIP_CLASS_SUFFIXES = ['_label', '_note']
+
+function hasClassSuffix(classes: string, suffixes: readonly string[]): boolean {
+  return classes.split(/\s+/).some(cls => suffixes.some(suf => cls.endsWith(suf)))
+}
 
 const ENTITIES: Record<string, string> = {
   '&amp;': '&',
@@ -42,10 +47,7 @@ function parseURL(url: string): ParsedURL | null {
 
 async function fetchHTML(url: string): Promise<string | null> {
   try {
-    return await $fetch<string>(url, {
-      responseType: 'text',
-      headers: { 'User-Agent': 'Mozilla/5.0 (BibleDial)' }
-    })
+    return await $fetch<string>(url, { responseType: 'text' })
   } catch {
     return null
   }
@@ -94,7 +96,7 @@ function extractVerseText(html: string, innerStart: number, innerEnd: number): s
     }
     const classMatch = t[2]!.match(/\bclass="([^"]*)"/)
     const classes = classMatch?.[1] ?? ''
-    if (SKIP_CLASS_SUFFIXES.some(suf => classes.endsWith(suf))) {
+    if (hasClassSuffix(classes, SKIP_CLASS_SUFFIXES)) {
       skipDepth = 1
     }
   }
@@ -107,10 +109,15 @@ function extractVerseText(html: string, innerStart: number, innerEnd: number): s
 
 function extractChapterVerses(html: string): Map<string, string[]> {
   const result = new Map<string, string[]>()
-  const re = new RegExp(VERSE_OPEN.source, 'g')
+  const re = new RegExp(SPAN_OPEN.source, 'g')
   let m: RegExpExecArray | null
   while ((m = re.exec(html)) !== null) {
-    const usfm = m[1]!
+    const attrs = m[1]!
+    const classMatch = attrs.match(/\bclass="([^"]*)"/)
+    if (!classMatch || !hasClassSuffix(classMatch[1]!, VERSE_CLASS_SUFFIXES)) continue
+    const usfmMatch = attrs.match(/\bdata-usfm="([^"]+)"/)
+    if (!usfmMatch) continue
+    const usfm = usfmMatch[1]!
     const innerStart = m.index + m[0].length
     const innerEnd = findVerseInnerRange(html, innerStart)
     if (innerEnd < 0) continue
