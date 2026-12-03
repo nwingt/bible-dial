@@ -167,17 +167,6 @@ const { translationId, isVerseNumbersShown } = useSettings()
 const { copyURL, shareURL, openURL } = useVerseActions()
 const { t: $t } = useI18n()
 
-const BIBLE_URL_TR_PATTERN = /^(https:\/\/www\.bible\.com\/bible\/)(\d+)(\/.+)$/
-
-function extractTranslationId(url: string): number | null {
-  const m = url.match(BIBLE_URL_TR_PATTERN)
-  return m ? parseInt(m[2]!, 10) : null
-}
-
-function replaceTranslationInURL(url: string, newId: number): string {
-  return url.replace(BIBLE_URL_TR_PATTERN, `$1${newId}$3`)
-}
-
 const isBulkMode = computed(() => bulkResultEntries.value.length > 0)
 
 const translationItems = computed(() =>
@@ -288,8 +277,9 @@ function buildShareText() {
   if (isBulkMode.value) {
     return bulkEntryStates.value
       .map((e) => {
+        const label = getTranslationRefLabel(e.url) ?? e.label
         const text = formatVerses(e.verses, isVerseNumbersShown.value)
-        const lines = text ? [e.label, text] : [e.label]
+        const lines = text ? [label, text] : [label]
         lines.push(e.url)
         return lines.join('\n')
       })
@@ -297,7 +287,8 @@ function buildShareText() {
   }
   if (!resultURL.value) return ''
   const parts: string[] = []
-  if (resultLabel.value) parts.push(resultLabel.value)
+  const label = getTranslationRefLabel(resultURL.value) ?? resultLabel.value
+  if (label) parts.push(label)
   if (scripture.value) parts.push(scripture.value)
   parts.push(resultURL.value)
   return parts.join('\n')
@@ -307,7 +298,9 @@ async function share() {
   const text = buildShareText()
   if (!text) return
   const url = isBulkMode.value ? '' : (resultURL.value ?? '')
-  const title = isBulkMode.value ? '' : (resultLabel.value ?? '')
+  const title = isBulkMode.value
+    ? ''
+    : ((resultURL.value ? getTranslationRefLabel(resultURL.value) : null) ?? resultLabel.value ?? '')
   await shareURL(url, title, text)
 }
 async function copy() {
