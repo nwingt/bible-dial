@@ -5,17 +5,26 @@
     :ui="{
       content: 'rounded-t-2xl max-h-[90dvh] w-full max-w-app mx-auto',
       header: 'py-3',
+      wrapper: 'min-w-0 pr-8',
       body: 'p-0 sm:p-0',
       footer: 'flex flex-col items-stretch gap-3 pb-[max(env(safe-area-inset-bottom),16px)]'
     }"
   >
     <template #title>
-      <div class="flex flex-col gap-0.5">
+      <div class="flex flex-col gap-1.5 min-w-0">
         <span v-text="displayTitle" />
-        <span
-          v-if="translationLabel"
-          class="text-xs font-normal text-muted"
-          v-text="translationLabel"
+        <USelect
+          v-model="activeTranslationId"
+          :items="translationItems"
+          value-key="value"
+          size="xs"
+          variant="outline"
+          :aria-label="$t('settings_translation')"
+          :ui="{
+            base: 'font-normal text-muted',
+            content: 'w-max max-w-[calc(100vw-2rem)]'
+          }"
+          class="w-fit max-w-full"
         />
       </div>
     </template>
@@ -158,11 +167,41 @@ const { translationId, isVerseNumbersShown } = useSettings()
 const { copyURL, shareURL, openURL } = useVerseActions()
 const { t: $t } = useI18n()
 
+const BIBLE_URL_TR_PATTERN = /^(https:\/\/www\.bible\.com\/bible\/)(\d+)(\/.+)$/
+
+function extractTranslationId(url: string): number | null {
+  const m = url.match(BIBLE_URL_TR_PATTERN)
+  return m ? parseInt(m[2]!, 10) : null
+}
+
+function replaceTranslationInURL(url: string, newId: number): string {
+  return url.replace(BIBLE_URL_TR_PATTERN, `$1${newId}$3`)
+}
+
 const isBulkMode = computed(() => bulkResultEntries.value.length > 0)
 
-const translationLabel = computed(() => {
-  const tr = TRANSLATIONS.find(x => x.id === translationId.value)
-  return tr ? getTranslationLabel(tr) : ''
+const translationItems = computed(() =>
+  TRANSLATIONS.map(tr => ({ label: getTranslationLabel(tr), value: tr.id }))
+)
+
+const activeTranslationId = computed({
+  get: () => {
+    const currentURL = isBulkMode.value
+      ? bulkResultEntries.value[0]?.url
+      : resultURL.value
+    return (currentURL ? extractTranslationId(currentURL) : null) ?? translationId.value
+  },
+  set: (newId: number) => {
+    translationId.value = newId
+    if (isBulkMode.value) {
+      bulkResultEntries.value = bulkResultEntries.value.map(entry => ({
+        ...entry,
+        url: replaceTranslationInURL(entry.url, newId)
+      }))
+    } else if (resultURL.value) {
+      resultURL.value = replaceTranslationInURL(resultURL.value, newId)
+    }
+  }
 })
 
 const displayTitle = computed(() => (
