@@ -1,3 +1,5 @@
+import type { H3Event } from 'h3'
+
 const URL_PATTERN = /^https:\/\/www\.bible\.com\/bible\/(\d+)\/([A-Z0-9]+)\.(\d+)(?:\.(\d+)(?:-(\d+))?)?$/
 
 const SPAN_OPEN = /<span\b([^>]*)>/g
@@ -138,8 +140,7 @@ interface Verse {
 
 function collectVerses(
   verses: Map<string, string[]>,
-  prefix: string,
-  range: { start: number, end: number } | null
+  prefix: string
 ): Verse[] {
   const items: Verse[] = []
   for (const [usfm, texts] of verses) {
@@ -147,24 +148,38 @@ function collectVerses(
     const tail = usfm.slice(prefix.length + 1)
     if (!/^\d+$/.test(tail)) continue
     const n = parseInt(tail, 10)
-    if (range && ((n < range.start) || (n > range.end))) continue
     items.push({ number: n, text: texts.join(' ') })
   }
   items.sort((a, b) => a.number - b.number)
   return items
 }
 
-async function fetchVerses(url: string): Promise<Verse[]> {
+const CHAPTER_CACHE_MAX_AGE_SECONDS = 60 * 60 * 24
+
+const fetchCachedChapter = defineCachedFunction(
+  async (_event: H3Event | undefined, trId: string, book: string, chapter: number): Promise<Verse[]> => {
+    const chapterURL = `https://www.bible.com/bible/${trId}/${book}.${chapter}`
+    const html = await fetchHTML(chapterURL)
+    if (!html) return []
+    return collectVerses(extractChapterVerses(html), `${book}.${chapter}`)
+  },
+  {
+    name: 'scripture_chapter',
+    maxAge: CHAPTER_CACHE_MAX_AGE_SECONDS,
+    swr: true,
+    getKey: (_event, trId, book, chapter) => `${trId}:${book}:${chapter}`,
+    // Avoid caching empty results from transient upstream/parse failures.
+    validate: entry => Array.isArray(entry.value) && entry.value.length > 0
+  }
+)
+
+async function fetchVerses(event: H3Event, url: string): Promise<Verse[]> {
   const p = parseURL(url)
   if (!p) return []
-  const chapterURL = `https://www.bible.com/bible/${p.trId}/${p.book}.${p.chapter}`
-  const html = await fetchHTML(chapterURL)
-  if (!html) return []
-  const prefix = `${p.book}.${p.chapter}`
-  const range = p.start
-    ? { start: p.start, end: p.end ?? p.start }
-    : null
-  return collectVerses(extractChapterVerses(html), prefix, range)
+  const chapterVerses = await fetchCachedChapter(event, p.trId, p.book, p.chapter)
+  if (!p.start) return chapterVerses
+  const end = p.end ?? p.start
+  return chapterVerses.filter(v => (v.number >= p.start!) && (v.number <= end))
 }
 
 export default defineEventHandler(async (event) => {
@@ -172,5 +187,5 @@ export default defineEventHandler(async (event) => {
   if ((typeof url !== 'string') || !url.startsWith('https://www.bible.com/')) {
     return { verses: [] as Verse[] }
   }
-  return { verses: await fetchVerses(url) }
+  return { verses: await fetchVerses(event, url) }
 })
