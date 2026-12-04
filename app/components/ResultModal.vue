@@ -5,30 +5,10 @@
     :ui="{
       content: 'rounded-t-2xl max-h-[90dvh] w-full max-w-app mx-auto',
       header: 'py-3',
-      wrapper: 'min-w-0 pr-8',
       body: 'p-0 sm:p-0',
       footer: 'flex flex-col items-stretch gap-3 pb-[max(env(safe-area-inset-bottom),16px)]'
     }"
   >
-    <template #title>
-      <div class="flex flex-col gap-1.5 min-w-0">
-        <span v-text="displayTitle" />
-        <USelect
-          v-model="activeTranslationId"
-          :items="translationItems"
-          value-key="value"
-          size="xs"
-          variant="outline"
-          :aria-label="$t('settings_translation')"
-          :ui="{
-            base: 'font-normal text-muted',
-            content: 'w-max max-w-[calc(100vw-2rem)]'
-          }"
-          class="w-fit max-w-full"
-        />
-      </div>
-    </template>
-
     <template #body>
       <div
         v-if="isBulkMode"
@@ -76,6 +56,25 @@
     </template>
 
     <template #footer>
+      <div class="flex flex-col gap-1.5 min-w-0">
+        <span
+          class="text-highlighted font-semibold"
+          v-text="displayTitle"
+        />
+        <USelect
+          v-model="activeTranslationId"
+          :items="translationItems"
+          value-key="value"
+          size="xs"
+          variant="outline"
+          :aria-label="$t('settings_translation')"
+          :ui="{
+            base: 'font-normal text-muted',
+            content: 'w-max max-w-[calc(100vw-2rem)]'
+          }"
+          class="w-fit max-w-full"
+        />
+      </div>
       <div class="flex items-center justify-between">
         <span
           class="text-sm font-medium text-default"
@@ -83,6 +82,7 @@
         />
         <USwitch v-model="isVerseNumbersShown" />
       </div>
+      <USeparator class="-mx-4 sm:-mx-6 w-auto" />
       <UInput
         v-if="!isBulkMode"
         :model-value="resultURL ?? ''"
